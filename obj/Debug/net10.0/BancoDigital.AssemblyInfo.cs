@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("BancoDigital")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7861ee5ab9e41cdf9d37ee6909a7310e305bb9d2")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a18bcfa6237e7d8465bce740fc1507c06ce6b257")]
 [assembly: System.Reflection.AssemblyProductAttribute("BancoDigital")]
 [assembly: System.Reflection.AssemblyTitleAttribute("BancoDigital")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

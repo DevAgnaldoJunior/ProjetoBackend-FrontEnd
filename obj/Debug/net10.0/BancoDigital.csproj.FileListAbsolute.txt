@@ -136,3 +136,4 @@ C:\Users\026.067874\Documents\SprintDevAPI\BancoDigital\bin\Debug\net10.0\System
 C:\Users\026.067874\Documents\SprintDevAPI\BancoDigital\obj\Debug\net10.0\compressed\qx2cik6x10-{0}-3hdd1qhx5r-3hdd1qhx5r.gz
 C:\Users\026.067874\Documents\SprintDevAPI\BancoDigital\obj\Debug\net10.0\BancoDigital.sourcelink.json
 C:\Users\026.067874\Documents\SprintDevAPI\BancoDigital\bin\Debug\net10.0\Swashbuckle.AspNetCore.SwaggerUI.dll
+C:\Users\026.067874\Documents\SprintDevAPI\BancoDigital\bin\Debug\net10.0\Postman\BancoDigital.postman_collection.json
