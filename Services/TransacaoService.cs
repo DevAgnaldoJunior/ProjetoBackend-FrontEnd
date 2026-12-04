@@ -1,47 +1,62 @@
 
 using BancoDigital.Models;
+using BancoDigital.Repositories;
 
 namespace BancoDigital.Services
 {
     public class TransacaoService
     {
-        private readonly List<Transacao> _transacoes = new();
-        private readonly object _bloqueio = new();
-        private int _proximoId = 1;
+        private readonly ITransacaoRepository _repository;
 
-        public Transacao Registrar(
+        public TransacaoService(ITransacaoRepository repository)
+        {
+            _repository = repository;
+        }
+
+        public async Task<List<Transacao>> ListarBancoPorContaAsync(
+            int idConta)
+        {
+            return await _repository.ListarPorContaAsync(idConta);
+        }
+
+        public async Task<Transacao?> BuscarBancoPorIdAsync(int id)
+        {
+            return await _repository.BuscarPorIdAsync(id);
+        }
+
+        public async Task<Transacao> RegistrarBancoAsync(
             int idConta,
             string tipoTransacao,
             decimal valor,
             string? descricao = null)
         {
-            lock (_bloqueio)
+            if (valor <= 0)
+                throw new ArgumentException(
+                    "O valor deve ser maior que zero.");
+
+            var tiposPermitidos = new[]
             {
-                var transacao = new Transacao
-                {
-                    IdTransacao = _proximoId++,
-                    IdConta = idConta,
-                    TipoTransacao = tipoTransacao,
-                    Valor = valor,
-                    DataTransacao = DateTime.Now,
-                    Descricao = descricao
-                };
+                "DEPOSITO",
+                "SAQUE",
+                "TRANSFERENCIA"
+            };
 
-                _transacoes.Add(transacao);
+            var tipo = tipoTransacao.Trim().ToUpperInvariant();
 
-                return transacao;
-            }
-        }
+            if (!tiposPermitidos.Contains(tipo))
+                throw new ArgumentException(
+                    "Tipo de transação inválido.");
 
-        public List<Transacao> ListarPorConta(int idConta)
-        {
-            lock (_bloqueio)
+            var transacao = new Transacao
             {
-                return _transacoes
-                    .Where(t => t.IdConta == idConta)
-                    .OrderByDescending(t => t.DataTransacao)
-                    .ToList();
-            }
+                IdConta = idConta,
+                TipoTransacao = tipo,
+                Valor = valor,
+                DataTransacao = DateTime.Now,
+                Descricao = descricao
+            };
+
+            return await _repository.CadastrarAsync(transacao);
         }
     }
 }

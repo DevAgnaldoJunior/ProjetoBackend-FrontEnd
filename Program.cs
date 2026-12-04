@@ -22,12 +22,15 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 // Repositories
 builder.Services.AddScoped<IClienteRepository, ClienteRepository>();
+builder.Services.AddScoped<IContaRepository, ContaRepository>();
+builder.Services.AddScoped<ITransacaoRepository, TransacaoRepository>();
 
 // Services
 builder.Services.AddScoped<IContaService, ContaService>();
 builder.Services.AddScoped<ClienteService>();
 builder.Services.AddScoped<ContaCadastroService>();
-builder.Services.AddSingleton<TransacaoService>();
+builder.Services.AddScoped<TransacaoService>();
+builder.Services.AddScoped<BancoOperacoesService>();
 
 // JWT
 var chaveJwt = builder.Configuration["Jwt:Key"];
@@ -55,6 +58,7 @@ builder.Services
                 ValidateLifetime = true,
 
                 ValidateIssuerSigningKey = true,
+
                 IssuerSigningKey = new SymmetricSecurityKey(
                     Encoding.UTF8.GetBytes(chaveJwt)
                 ),
@@ -73,6 +77,17 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint(
+            "/openapi/v1.json",
+            "Banco Digital API v1"
+        );
+
+        options.RoutePrefix = "swagger";
+        options.DocumentTitle = "Banco Digital - Swagger";
+    });
 }
 
 app.UseDefaultFiles();

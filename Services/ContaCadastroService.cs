@@ -1,122 +1,107 @@
 
-using BancoDigital.DTOs;
+using BancoDigital.Data;
 using BancoDigital.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace BancoDigital.Services
 {
     public class ContaCadastroService
     {
-        private static readonly List<ContaBancaria> Contas = new();
-        private static readonly object Bloqueio = new();
-        private static int ProximoId = 1;
+        private readonly AppDbContext _context;
 
-        private readonly ClienteService _clienteService;
-
-        public ContaCadastroService(ClienteService clienteService)
+        public ContaCadastroService(AppDbContext context)
         {
-            _clienteService = clienteService;
+            _context = context;
         }
 
-        public List<ContaBancaria> Listar()
+        public async Task<List<ContaBancaria>> ListarBancoAsync()
         {
-            lock (Bloqueio)
-            {
-                return Contas.ToList();
-            }
+            return await _context.Contas
+                .AsNoTracking()
+                .OrderBy(c => c.IdConta)
+                .ToListAsync();
         }
 
-        public ContaBancaria? BuscarPorId(int id)
+        public async Task<ContaBancaria?> BuscarBancoPorIdAsync(
+            int id)
         {
-            lock (Bloqueio)
-            {
-                return Contas.FirstOrDefault(c => c.IdConta == id);
-            }
+            return await _context.Contas
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.IdConta == id);
         }
 
-        public ContaBancaria Cadastrar(ContaDTO dto)
+        public async Task<ContaBancaria> CadastrarBancoAsync(
+            ContaBancaria conta)
         {
-            lock (Bloqueio)
-            {
-                var cliente = _clienteService.BuscarPorId(dto.IdCliente);
+            var clienteExiste = await _context.Clientes
+                .AnyAsync(c => c.IdCliente == conta.IdCliente);
 
-                if (cliente == null)
-                    throw new KeyNotFoundException("Cliente não encontrado.");
+            if (!clienteExiste)
+                throw new KeyNotFoundException(
+                    "Cliente não encontrado.");
 
-                ContaBancaria conta = CriarConta(dto.TipoConta);
+            if (conta.Saldo < 0)
+                throw new ArgumentException(
+                    "O saldo não pode ser negativo.");
 
-                conta.IdConta = ProximoId++;
-                conta.IdCliente = cliente.IdCliente;
-                conta.Titular = cliente;
-                conta.Saldo = dto.SaldoInicial;
-                conta.DataAbertura = DateTime.Today;
+            conta.DataAbertura = DateTime.Today;
 
-                Contas.Add(conta);
+            _context.Contas.Add(conta);
+            await _context.SaveChangesAsync();
 
-                return conta;
-            }
+            return conta;
         }
 
-        public ContaBancaria? Atualizar(int id, ContaDTO dto)
+        public async Task<bool> AtualizarBancoAsync(
+            int id,
+            int idCliente)
         {
-            lock (Bloqueio)
-            {
-                var contaAtual = Contas.FirstOrDefault(c => c.IdConta == id);
+            var conta = await _context.Contas
+                .FirstOrDefaultAsync(c => c.IdConta == id);
 
-                if (contaAtual == null)
-                    return null;
+            if (conta == null)
+                return false;
 
-                var cliente = _clienteService.BuscarPorId(dto.IdCliente);
+            var clienteExiste = await _context.Clientes
+                .AnyAsync(c => c.IdCliente == idCliente);
 
-                if (cliente == null)
-                    throw new KeyNotFoundException("Cliente não encontrado.");
+            if (!clienteExiste)
+                throw new KeyNotFoundException(
+                    "Cliente não encontrado.");
 
-                if (dto.SaldoInicial != contaAtual.Saldo)
-                    throw new InvalidOperationException(
-                        "O saldo não pode ser alterado diretamente. Utilize as operações bancárias.");
+            conta.IdCliente = idCliente;
 
-                ContaBancaria contaAtualizada = CriarConta(dto.TipoConta);
+            await _context.SaveChangesAsync();
 
-                contaAtualizada.IdConta = contaAtual.IdConta;
-                contaAtualizada.IdCliente = cliente.IdCliente;
-                contaAtualizada.Titular = cliente;
-                contaAtualizada.Saldo = contaAtual.Saldo;
-                contaAtualizada.DataAbertura = contaAtual.DataAbertura;
-
-                int indice = Contas.IndexOf(contaAtual);
-                Contas[indice] = contaAtualizada;
-
-                return contaAtualizada;
-            }
+            return true;
         }
 
-        public bool Excluir(int id)
+        public async Task<bool> ExcluirBancoAsync(int id)
         {
-            lock (Bloqueio)
-            {
-                var conta = Contas.FirstOrDefault(c => c.IdConta == id);
+            var conta = await _context.Contas
+                .FirstOrDefaultAsync(c => c.IdConta == id);
 
-                if (conta == null)
-                    return false;
+            if (conta == null)
+                return false;
 
-                if (conta.Saldo != 0)
-                    throw new InvalidOperationException(
-                        "Não é possível excluir uma conta com saldo diferente de zero.");
+            if (conta.Saldo != 0)
+                throw new InvalidOperationException(
+                    "Não é possível excluir uma conta com saldo.");
 
-                Contas.Remove(conta);
+            var possuiTransacoes = await _context.Transacoes
+                .AnyAsync(t => t.IdConta == id);
 
-                return true;
-            }
-        }
+            var possuiCartoes = await _context.Cartoes
+                .AnyAsync(c => c.IdConta == id);
 
-        private static ContaBancaria CriarConta(string tipoConta)
-        {
-            return tipoConta switch
-            {
-                "CORRENTE" => new ContaCorrente(),
-                "POUPANCA" => new ContaPoupanca(),
-                "EMPRESARIAL" => new ContaEmpresarial(),
-                _ => throw new ArgumentException("Tipo de conta inválido.")
-            };
+            if (possuiTransacoes || possuiCartoes)
+                throw new InvalidOperationException(
+                    "A conta possui transações ou cartões vinculados.");
+
+            _context.Contas.Remove(conta);
+            await _context.SaveChangesAsync();
+
+            return true;
         }
     }
 }

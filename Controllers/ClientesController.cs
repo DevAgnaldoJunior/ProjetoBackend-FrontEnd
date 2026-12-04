@@ -1,8 +1,10 @@
 
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Authorization;
+using BancoDigital.Data;
 using BancoDigital.DTOs;
-using BancoDigital.Services;
+using BancoDigital.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace BancoDigital.Controllers
 {
@@ -10,23 +12,29 @@ namespace BancoDigital.Controllers
     [Route("api/[controller]")]
     public class ClientesController : ControllerBase
     {
-        private readonly ClienteService _service;
+        private readonly AppDbContext _context;
 
-        public ClientesController(ClienteService service)
+        public ClientesController(AppDbContext context)
         {
-            _service = service;
+            _context = context;
         }
 
         [HttpGet]
-        public IActionResult Listar()
+        public async Task<IActionResult> Listar()
         {
-            return Ok(_service.Listar());
+            var clientes = await _context.Clientes
+                .AsNoTracking()
+                .ToListAsync();
+
+            return Ok(clientes);
         }
 
         [HttpGet("{id}")]
-        public IActionResult BuscarPorId(int id)
+        public async Task<IActionResult> BuscarPorId(int id)
         {
-            var cliente = _service.BuscarPorId(id);
+            var cliente = await _context.Clientes
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.IdCliente == id);
 
             if (cliente == null)
                 return NotFound("Cliente não encontrado.");
@@ -36,49 +44,106 @@ namespace BancoDigital.Controllers
 
         [Authorize(Roles = "Editor")]
         [HttpPost]
-        public IActionResult Cadastrar([FromBody] ClienteDTO dto)
+        public async Task<IActionResult> Cadastrar(
+            [FromBody] ClienteDTO dto)
         {
-            try
-            {
-                var cliente = _service.Cadastrar(dto);
+            if (!dto.DataNascimento.HasValue)
+                return BadRequest(
+                    "A data de nascimento é obrigatória.");
 
-                return CreatedAtAction(
-                    nameof(BuscarPorId),
-                    new { id = cliente.IdCliente },
-                    cliente
-                );
-            }
-            catch (InvalidOperationException ex)
+            if (dto.DataNascimento.Value.Date > DateTime.Today)
+                return BadRequest(
+                    "A data de nascimento não pode ser futura.");
+
+            var cpfExistente = await _context.Clientes
+                .AnyAsync(c => c.Cpf == dto.Cpf);
+
+            if (cpfExistente)
+                return Conflict("CPF já cadastrado.");
+
+            var cliente = new Cliente
             {
-                return Conflict(ex.Message);
-            }
+                Nome = dto.Nome,
+                Cpf = dto.Cpf,
+                Endereco = dto.Endereco,
+                DataNascimento = dto.DataNascimento.Value
+            };
+
+            _context.Clientes.Add(cliente);
+            await _context.SaveChangesAsync();
+
+            return CreatedAtAction(
+                nameof(BuscarPorId),
+                new { id = cliente.IdCliente },
+                cliente
+            );
         }
 
         [Authorize(Roles = "Editor")]
         [HttpPut("{id}")]
-        public IActionResult Atualizar(int id, [FromBody] ClienteDTO dto)
+        public async Task<IActionResult> Atualizar(
+            int id,
+            [FromBody] ClienteDTO dto)
         {
-            try
-            {
-                var cliente = _service.Atualizar(id, dto);
+            if (!dto.DataNascimento.HasValue)
+                return BadRequest(
+                    "A data de nascimento é obrigatória.");
 
-                if (cliente == null)
-                    return NotFound("Cliente não encontrado.");
+            if (dto.DataNascimento.Value.Date > DateTime.Today)
+                return BadRequest(
+                    "A data de nascimento não pode ser futura.");
 
-                return Ok(cliente);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Conflict(ex.Message);
-            }
+            var cliente = await _context.Clientes
+                .FirstOrDefaultAsync(c => c.IdCliente == id);
+
+            if (cliente == null)
+                return NotFound("Cliente não encontrado.");
+
+            var cpfExistente = await _context.Clientes
+                .AnyAsync(c => c.Cpf == dto.Cpf &&
+                               c.IdCliente != id);
+
+            if (cpfExistente)
+                return Conflict("CPF já cadastrado.");
+
+            cliente.Nome = dto.Nome;
+            cliente.Cpf = dto.Cpf;
+            cliente.Endereco = dto.Endereco;
+            cliente.DataNascimento = dto.DataNascimento.Value;
+
+            await _context.SaveChangesAsync();
+
+            return Ok(cliente);
         }
 
         [Authorize(Roles = "Editor")]
         [HttpDelete("{id}")]
-        public IActionResult Excluir(int id)
+        public async Task<IActionResult> Excluir(int id)
         {
-            if (!_service.Excluir(id))
+            var cliente = await _context.Clientes
+                .FirstOrDefaultAsync(c => c.IdCliente == id);
+
+            if (cliente == null)
                 return NotFound("Cliente não encontrado.");
+
+            var possuiContas = await _context.Contas
+                .AnyAsync(c => c.IdCliente == id);
+
+            if (possuiContas)
+                return Conflict(
+                    "Não é possível excluir um cliente que possui contas."
+                );
+
+            var possuiEmprestimos = await _context.Emprestimos
+                .AnyAsync(e => e.IdCliente == id);
+
+            if (possuiEmprestimos)
+                return Conflict(
+                    "Não é possível excluir um cliente que possui empréstimos."
+                );
+
+            _context.Clientes.Remove(cliente);
+            await _context.SaveChangesAsync();
 
             return NoContent();
         }
